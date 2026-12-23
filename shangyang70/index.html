@@ -13,7 +13,6 @@
 <meta name="apple-mobile-web-app-title" content="上揚森活">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>html{-webkit-text-size-adjust:100%}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}[hidden]{display:none!important}</style>
-
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap">
 <style>
@@ -92,10 +91,15 @@ tr.tot td{font-weight:700;border-bottom:0;border-top:2px solid var(--fg)}
 .copyrow{display:flex;justify-content:flex-end;margin-top:12px}
 button.b{border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit;font-size:.85rem;padding:6px 12px;border-radius:6px;cursor:pointer}
 button.b:hover,button.b:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+h3.sub{font-size:.85rem;margin:14px 0 6px;color:var(--fg);font-weight:700}
+td.old{color:var(--muted)}
+td.new{color:var(--accent);font-weight:700}
+td.up{color:var(--warn);font-weight:700}
+th.newh{color:var(--accent)}
 </style>
+
 </head>
 <body>
-
 
 <div class="wrap">
   <header>
@@ -143,18 +147,26 @@ button.b:hover,button.b:focus-visible{border-color:var(--accent);color:var(--acc
       </section>
 
       <section class="panel">
-        <h2>新青安 3.0 月付（一段式機動利率，本息平均攤還）</h2>
+        <h2>新青安 3.0 月付：升息前後比較（一段式機動利率，本息平均攤還）</h2>
         <div class="ylopts">
           <div class="field"><label for="yCap">新青安額度上限</label><div class="inp"><select id="yCap"><option value="1000">一般 1,000 萬</option><option value="1200">新婚 1,200 萬</option><option value="1500">育兒 1,500 萬</option></select></div></div>
         </div>
         <div class="status" id="yNote" hidden></div>
+        <h3 class="sub">30 年期</h3>
         <div class="tablewrap">
           <table>
-            <thead><tr><th>期間</th><th>利率</th><th>30 年月付（元）</th><th>40 年月付（元）</th></tr></thead>
-            <tbody id="ybody"></tbody>
+            <thead><tr><th>期間</th><th class="newh">新利率</th><th class="newh">新月付（元）</th><th>舊利率</th><th>舊月付（元）</th><th>每月多繳（元）</th></tr></thead>
+            <tbody id="ybody30"></tbody>
           </table>
         </div>
-        <p class="note">利率調整時，以當時剩餘本金與剩餘期數重新計算月付。實際利率以承貸銀行核定為準。</p>
+        <h3 class="sub">40 年期</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>期間</th><th class="newh">新利率</th><th class="newh">新月付（元）</th><th>舊利率</th><th>舊月付（元）</th><th>每月多繳（元）</th></tr></thead>
+            <tbody id="ybody40"></tbody>
+          </table>
+        </div>
+        <p class="note">新利率為 115 年 12 月央行升息半碼後（中華郵政 12/23 起調升）；舊利率為升息前。利率調整時，以當時剩餘本金與剩餘期數重新計算月付。實際利率與適用日期以承貸銀行通知為準。</p>
       </section>
 
       <section class="panel">
@@ -182,19 +194,21 @@ function pmt(P,ratePct,years){
   return r===0?P/N:P*r/(1-Math.pow(1+r,-N));
 }
 
-const YS=[
-  {label:'撥貸後前 3 年',from:1,to:36,r:1.775},
-  {label:'第 4 年',from:37,to:48,r:1.9},
-  {label:'第 5 年',from:49,to:60,r:2.025},
-  {label:'第 6 年',from:61,to:72,r:2.15},
-  {label:'第 7 年起（補貼歸零）',from:73,to:Infinity,r:2.275},
+const YS_OLD=[1.775,1.9,2.025,2.15,2.275];   // 升息前
+const YS_NEW=[1.9,2.025,2.15,2.275,2.4];     // 115/12 升息半碼後
+const SEG=[
+  {label:'撥貸後前 3 年',from:1,to:36},
+  {label:'第 4 年',from:37,to:48},
+  {label:'第 5 年',from:49,to:60},
+  {label:'第 6 年',from:61,to:72},
+  {label:'第 7 年起（補貼歸零）',from:73,to:Infinity},
 ];
 // 每段開始時以剩餘本金、剩餘期數重算月付，回傳各段月付
-function youthPays(P,years){
+function youthPays(P,years,RATES){
   const N=years*12; let bal=P; const out=[];
-  for(const seg of YS){
-    const left=N-seg.from+1, r=seg.r/1200;
-    const m=pmt(bal,seg.r,left/12);
+  for(const [i,seg] of SEG.entries()){
+    const R=RATES[i], left=N-seg.from+1, r=R/1200;
+    const m=pmt(bal,R,left/12);
     out.push(Math.round(m));
     const n=Math.min(seg.to,N)-seg.from+1;
     if(n>0&&isFinite(n)) for(let i=0;i<n;i++){bal=bal*(1+r)-m}
@@ -206,9 +220,7 @@ function calc(){
   // all amounts computed in 萬元 (W), money in 元 only for the loan payment
   const priceW=Math.round(parseFloat($('price').value)||0);
   const depositW=10;  // 定金固定 10 萬
-  const mode='ceil';
   const rate=parseFloat($('rate').value)||0;
-  const rnd=x=>Math[mode](Math.round(x*1e6)/1e6);
   const price=Math.round(priceW*10000);
   $('priceHint').textContent='＝ '+fmt(price)+' 元';
 
@@ -258,14 +270,17 @@ function calc(){
 
   const cap=parseInt($('yCap').value)*10000;
   const yPart=Math.min(base,cap), extra=Math.max(0,base-cap);
-  const yt={30:youthPays(yPart,30),40:youthPays(yPart,40)};
+  const yo={30:youthPays(yPart,30,YS_OLD),40:youthPays(yPart,40,YS_OLD)};
+  const yt={30:youthPays(yPart,30,YS_NEW),40:youthPays(yPart,40,YS_NEW)};
   const ex={30:Math.round(pmt(extra,rate,30)),40:Math.round(pmt(extra,rate,40))};
   const yn=$('yNote'); yn.hidden=!extra;
   if(extra) yn.textContent=`貸款＋核稅款 ${wan(base)}，超過新青安額度 ${wan(cap)}。超出的 ${wan(extra)} 以一般利率 ${rate}% 計算（30 年每月 ${fmt(ex[30])} 元、40 年每月 ${fmt(ex[40])} 元），下表月付為兩筆合計。`;
-  const yTerms=[30,40].map(y=>({y,list:yt[y].map(v=>v+ex[y])}));
-  $('ybody').innerHTML=YS.map((seg,i)=>`<tr><td>${seg.label}</td><td>${seg.r}%</td><td>${fmt(yTerms[0].list[i])}</td><td>${fmt(yTerms[1].list[i])}</td></tr>`).join('');
+  const yTerms=[30,40].map(y=>({y,list:yt[y].map(v=>v+ex[y]),old:yo[y].map(v=>v+ex[y])}));
+  for(const t of yTerms){
+    $('ybody'+t.y).innerHTML=SEG.map((seg,i)=>`<tr><td>${seg.label}</td><td class="new">${YS_NEW[i]}%</td><td class="new">${fmt(t.list[i])}</td><td class="old">${YS_OLD[i]}%</td><td class="old">${fmt(t.old[i])}</td><td class="up">+${fmt(t.list[i]-t.old[i])}</td></tr>`).join('');
+  }
   $('kYouth').textContent=fmt(yTerms[0].list[0])+'／'+fmt(yTerms[1].list[0]);
-  $('kYouthS').textContent='元／月，前 3 年 1.775%';
+  $('kYouthS').textContent=`元／月，前 3 年新利率 1.9%（舊利率 1.775% 時 ${fmt(yTerms[0].old[0])}／${fmt(yTerms[1].old[0])}）`;
   const loan70=Math.floor(Math.round(priceW*0.70*1e6)/1e6)*10000, own70=price-loan70;
   $('k70Own').textContent=wan(own70);$('k70OwnP').textContent=fmt(own70)+' 元（'+pct(own70,price)+'）';
   $('k70Loan').textContent=wan(loan70);$('k70LoanP').textContent=fmt(loan70)+' 元（'+pct(loan70,price)+'）';
@@ -287,7 +302,7 @@ $('copyBtn').onclick=async()=>{
   t+=`房貸試算金額（貸款＋核稅款）：${wan(s.base)}元\n房貸年利率 ${s.rate}%，本息平均攤還\n`;
   s.terms.forEach(x=>t+=`${x.y} 年：每月約 ${fmt(x.m)} 元\n`);
   t+=`新青安 3.0（額度 ${wan(s.yPart)}${s.extra?`，超出 ${wan(s.extra)} 以 ${s.rate}% 計入`:''}）\n`;
-  YS.forEach((seg,i)=>t+=`${seg.label}（${seg.r}%）：30 年每月約 ${fmt(s.yTerms[0].list[i])} 元／40 年每月約 ${fmt(s.yTerms[1].list[i])} 元\n`);
+  SEG.forEach((seg,i)=>t+=`${seg.label}：新利率 ${YS_NEW[i]}%（舊利率 ${YS_OLD[i]}%）\n　30 年每月 ${fmt(s.yTerms[0].list[i])} 元（舊 ${fmt(s.yTerms[0].old[i])}，多 ${fmt(s.yTerms[0].list[i]-s.yTerms[0].old[i])}）\n　40 年每月 ${fmt(s.yTerms[1].list[i])} 元（舊 ${fmt(s.yTerms[1].old[i])}，多 ${fmt(s.yTerms[1].list[i]-s.yTerms[1].old[i])}）\n`);
   t+=`貸款 7 成：貸款 ${wan(s.loan70)}元，自備款 ${wan(s.own70)}元\n`;
   s.t70.forEach(x=>t+=`${x.y} 年：每月約 ${fmt(x.m)} 元\n`);
   t+='※試算僅供參考，實際以契約及銀行核貸為準';
